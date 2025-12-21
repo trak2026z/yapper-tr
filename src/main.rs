@@ -74,7 +74,7 @@ fn ServerList(
     onselect: EventHandler<Uuid>,
 ) -> Element {
     rsx! {
-        div { class: "flex-row flex-none h-screen w-20 bg-blue-200 space-y-2 p-2",
+        div { class: "flex-row flex-none h-screen w-20 bg-black space-y-2 p-2",
             for server in servers.iter() {
                 ServerButton {
                     name: server.name().read().clone(),
@@ -98,8 +98,8 @@ fn ServerButton(
     rsx! {
         div {
             class: format!(
-                "flex w-16 h-16 items-center justify-center cursor-pointer rounded-md {}",
-                if *is_selected.read() { "bg-orange-300" } else { "bg-blue-300" },
+                "flex w-16 h-16 items-center text-orange-400 border-2 border-orange-400 justify-center cursor-pointer {}",
+                if *is_selected.read() { "bg-black" } else { "bg-black" },
             ),
             onclick,
             {name}
@@ -114,7 +114,7 @@ fn ChannelList(
     onselect: EventHandler<Uuid>,
 ) -> Element {
     rsx! {
-        div { class: "flex flex-none flex-col h-screen w-40 bg-blue-300 space-y-2 p-2",
+        div { class: "flex flex-none flex-col h-screen w-40 bg-black border-4 border-x-orange-400 space-y-2 p-2",
             for channel in channels.iter() {
                 ChannelButton {
                     name: channel.name(),
@@ -135,8 +135,8 @@ fn ChannelButton(
     rsx! {
         div {
             class: format!(
-                "flex w-36 h-8 items-center justify-center cursor-pointer rounded-md {}",
-                if *is_selected.read() { "bg-orange-400" } else { "bg-blue-400" },
+                "flex w-36 h-8 font-roboto font-bold items-center justify-end align-right cursor-pointer border-4 border-y-red-500 border-x-black rounded-none py-4 text-orange-400 {}",
+                if *is_selected.read() { "bg-black" } else { "bg-black" },
             ),
             onclick,
             {name}
@@ -147,7 +147,7 @@ fn ChannelButton(
 #[component]
 fn MessageArea(messages: ReadSignal<Vec<Message>>) -> Element {
     rsx! {
-        div { class: "flex flex-col-reverse h-screen grow bg-blue-500",
+        div { class: "flex flex-col-reverse h-screen grow bg-linear-to-r from-red-400 to-green-500",
             MessageBox {}
             Messages { messages }
         }
@@ -159,14 +159,22 @@ fn MessageBox() -> Element {
     let mut app = use_app();
     rsx! {
         div {
-            class: "flex flex-row bg-blue-500 p-2 space-x-2",
-            textarea { class: "flex-auto h-20 resize-none text-white rounded-md bg-blue-700 outline-none p-2" }
+            class: "flex flex-row bg-black p-2 space-x-2 border-t-4 border-orange-400",
+            textarea { class: "flex-auto h-20 resize-none font-roboto-condensed font-bold text-white bg-black bordered border-yellow-400 text-yellow-400 giga-shadow outline-none p-2" }
             div {
-                class: "bg-blue-700 w-20 text-white flex items-center cursor-pointer justify-center transition duration-100 rounded-md hover:bg-blue-800",
+                class: "bg-black bordered border-red-500 text-red-500 rounded-none font-lora font-extrabold uppercase w-20 flex items-center cursor-pointer justify-center transition duration-100 hover:animate-[blink_.1s_steps(1)_infinite]",
                 onclick: move |_| {
                     app.send_message("Test".to_string());
                 },
-                { "Send" }
+                div {
+                    class: "text-center",
+                    div {
+                        { "送信" }
+                    }
+                    div {
+                        { "Send" }
+                    }
+                }
             }
         }
     }
@@ -178,15 +186,22 @@ fn Messages(messages: ReadSignal<Vec<Message>>) -> Element {
         div { class: "overflow-auto p-2 flex flex-col space-y-2",
             for message in messages.read().iter() {
                 div {
-                    class: "flex flex-col hover:bg-blue-400 p-2 transition duration-100 rounded-md text-white",
+                    class: "flex flex-col text-orange-400 p-2",
                     div {
-                        class: "w-full font-bold",
-                        span {
-                            {message.author.clone()}
+                        class: "bg-black border-4 flex flex-row border-orange-400 border-b-black w-fit p-2 pb-1 z-50 shadow-[0_3px_0_#000]",
+                        div {
+                            class: "w-fit font-roboto-condensed font-bold uppercase text-yellow-400 giga-shadow p-1 bordered",
+
+                            span {
+                                {message.author.clone()}
+                            }
+                        }
+                        div {
+                            class: "striped w-20 ml-2 p-2 hover:animate-[blink_.1s_steps(1)_infinite]"
                         }
                     }
                     div {
-                        class: "w-full",
+                        class: "w-full font-bold border-orange-400 bg-black border-4 p-2 z-0",
                         span {
                             {message.contents.clone()}
                         }
@@ -204,8 +219,9 @@ fn App() -> Element {
     rsx! {
         document::Link { rel: "icon", href: FAVICON }
         document::Link { rel: "stylesheet", href: TAILWIND_CSS }
+        document::Link { rel: "stylesheet", href: MAIN_CSS }
 
-        div { class: "flex m-0 p-0",
+        div { class: "flex m-0 p-0 font-roboto",
             ServerList {
                 servers: app.servers(),
                 selected_server: app.current_server_uuid(),
