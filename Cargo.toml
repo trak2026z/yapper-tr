@@ -8,9 +8,16 @@ edition = "2021"
 
 [dependencies]
 dioxus = { version = "0.7.1", features = ["router", "fullstack"] }
+dioxus-logger = "0.7.2"
 fake = { version = "4.4.0", features = ["derive"] }
 getrandom = { version = "0.3.4", features = ["wasm_js"] }
 uuid = { version = "1.19.0", features = ["v7", "js"] }
+
+# Server deps
+tokio = { version = "1", features = ["full"], optional = true }
+# dioxus-fullstack = { version = "0.7.2", features = ["server", "web", "native"] }
+# dioxus-server = { version = "0.7.2", features = ["tokio"] }
+# serde = { version = "1.0.228", features = ["derive"] }
 
 [features]
 default = ["web"]
@@ -21,4 +28,4 @@ desktop = ["dioxus/desktop"]
 # The feature that are only required for the mobile = ["dioxus/mobile"] build target should be optional and only enabled in the mobile = ["dioxus/mobile"] feature
 mobile = ["dioxus/mobile"]
 # The feature that are only required for the server = ["dioxus/server"] build target should be optional and only enabled in the server = ["dioxus/server"] feature
-server = ["dioxus/server"]
+server = ["dioxus/server", "dep:tokio"]
