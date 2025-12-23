@@ -2,9 +2,9 @@ use std::ops::Deref;
 use std::sync::{LazyLock, Mutex};
 
 use dioxus::prelude::*;
-use dioxus::stores::{store, Store};
+use dioxus::stores::{Store, store};
 use fake::faker::name::de_de::Name;
-use fake::{faker::lorem::fr_fr::*, Dummy, Fake, Faker};
+use fake::{Dummy, Fake, Faker, faker::lorem::fr_fr::*};
 // use serde::Deserialize;
 // use serde::Serialize;
 use uuid::{ContextV7, Timestamp, Uuid};
@@ -25,48 +25,15 @@ pub struct Channel {
     pub messages: Vec<Message>,
 }
 
-impl Channel {
-    pub fn new() -> Self {
-        Self {
-            uuid: get_uuid(),
-            name: Word().fake(),
-            messages: vec![Faker.fake(), Faker.fake(), Faker.fake()],
-        }
-    }
-}
-
 #[derive(Store, Debug)]
 pub struct Server {
     pub uuid: Uuid,
     pub name: String,
-    pub channels: Vec<Store<Channel>>,
-    pub selected_channel_uuid: Uuid,
+    pub channels: Option<Vec<Store<Channel>>>,
+    pub selected_channel_uuid: Option<Uuid>,
 }
 
-impl Server {
-    pub fn new() -> Self {
-        let channels: Vec<_> = std::iter::repeat_with(|| Store::new(Channel::new()))
-            .take(5)
-            .collect();
-
-        Self {
-            selected_channel_uuid: *channels[0].uuid().read(),
-            uuid: get_uuid(),
-            name: "lol".to_string(),
-            channels,
-        }
-    }
-}
-
-fn get_uuid() -> Uuid {
-    static CONTEXT: LazyLock<Mutex<ContextV7>> = LazyLock::new(|| {
-        let ctx = ContextV7::new();
-        Mutex::new(ctx)
-    });
-    Uuid::new_v7(Timestamp::now(CONTEXT.lock().as_ref().unwrap().deref()))
-}
-
-#[derive(Store, Debug)]
+#[derive(Store, Debug, Default)]
 pub struct AppState {
     pub servers: Vec<Store<Server>>,
     pub current_server_uuid: Option<Uuid>,
@@ -75,11 +42,62 @@ pub struct AppState {
 impl AppState {
     pub fn new() -> Self {
         info!("AppState::new()");
-        let servers = vec![Store::new(Server::new())];
-        let uuid = servers[0].read().uuid;
-        Self {
-            current_server_uuid: Some(uuid),
-            servers,
+        Self::default()
+    }
+}
+
+#[store(pub)]
+impl<Lens> Store<Server, Lens> {
+    fn current_channel(&self) -> Option<Store<Channel>> {
+        if let Some(channels) = &*self.channels().read() {
+            for channel in channels {
+                if Some(*channel.uuid().read()) == *self.selected_channel_uuid().read() {
+                    return Some(channel.clone());
+                }
+            }
         }
+
+        None
+    }
+
+    fn get_channel(&self, id: Uuid) -> Option<Store<Channel>> {
+        if let Some(channels) = &*self.channels().read() {
+            for channel in channels {
+                if *channel.uuid().read() == id {
+                    return Some(channel.clone());
+                }
+            }
+        }
+
+        None
+    }
+
+    fn focus_channel(&mut self, uuid: Uuid) {
+        self.selected_channel_uuid().set(Some(uuid));
+    }
+}
+
+#[store(pub)]
+impl<Lens> Store<AppState, Lens> {
+    fn current_server(&self) -> Option<Store<Server>> {
+        for server in self.servers().read().iter() {
+            if Some(*server.uuid().read()) == *self.current_server_uuid().read() {
+                return Some(Store::clone(server));
+            }
+        }
+        return None;
+    }
+
+    fn get_server(&self, uuid: Uuid) -> Option<Store<Server>> {
+        for server in self.servers().read().iter() {
+            if *server.uuid().read() == uuid {
+                return Some(Store::clone(server));
+            }
+        }
+        return None;
+    }
+
+    fn focus_server(&mut self, uuid: Uuid) {
+        self.current_server_uuid().set(Some(uuid));
     }
 }
