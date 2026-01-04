@@ -1,7 +1,7 @@
 use std::sync::{Arc, LazyLock};
 
 use dioxus::fullstack::TypedWebsocket;
-use sqlx::PgPool;
+use sqlx::{PgPool, migrate};
 
 use crate::api::{Channel, ClientEvent, Server, ServerEvent};
 
