@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT username, content\n                     FROM channels LEFT JOIN messages ON messages.channel_id = channels.id\n                     LEFT JOIN users ON users.id = messages.author_id WHERE channels.id = $1 AND channels.server_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "username",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 1,
+        "name": "content",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b76fdcad1969a45aa14249d9e4eb5435899aee3e2ab4b51c2f3eea553136bb59"
+}

@@ -1,179 +1,141 @@
+pub mod channels;
+pub mod chat;
+pub mod servers;
+
 use crate::api::ClientEvent;
+use crate::api::LoginRequest;
+use crate::api::RegisterRequest;
 use crate::client::client_loop;
+use crate::components::channels::ChannelListContainer;
+use crate::components::chat::MessageArea;
+use crate::components::servers::CreateServer;
+use crate::components::servers::ServerList;
 use crate::models::AppStateStoreImplExt;
 use crate::{api, models::*};
 use dioxus::fullstack::{WebSocketOptions, use_websocket};
 use dioxus::prelude::*;
-use uuid::Uuid;
+use dioxus_sdk::storage::LocalStorage;
+use dioxus_sdk::storage::use_synced_storage;
 
 const FAVICON: Asset = asset!("/assets/favicon.ico");
 const MAIN_CSS: Asset = asset!("/assets/styling/main.css");
 const TAILWIND_CSS: Asset = asset!("/assets/tailwind.css");
 
 #[component]
-pub fn ServerList(
-    servers: ReadSignal<Vec<Store<Server>>>,
-    selected_server: ReadSignal<Option<Uuid>>,
-    onselect: EventHandler<Uuid>,
-) -> Element {
+pub fn RainbowPanel(children: Element) -> Element {
     rsx! {
-        div { class: "flex-row flex-none h-screen w-20 bg-black space-y-2 p-2",
-            for server in servers.iter() {
-                ServerButton {
-                    name: server.name(),
-                    is_selected: Some(*server.uuid().read()) == *selected_server.read(),
-                    onclick: {
-                        let uuid = *server.uuid().read();
-                        move |_| { onselect.call(uuid) }
-                    },
+        div { class: "min-h-screen w-full bg-linear-to-r from-red-400 to-green-500 flex flex-col items-center justify-center p-4",
+            div { class: "w-full max-w-md bg-black shadow-2xl p-8", {children} }
+        }
+    }
+}
+
+#[component]
+pub fn TextInput(placeholder: String, value: Signal<String>, password: bool) -> Element {
+    rsx! {
+        div { class: "space-y-2",
+            label { class: "block text-sm font-medium text-gray-300 mb-2", {placeholder.clone()} }
+            input {
+                class: "w-full px-4 py-3 bg-gray-700 border border-gray-600 text-white placeholder-gray-400",
+                r#type: if !password { "text" } else { "password" },
+                placeholder,
+                required: true,
+                oninput: move |e| value.set(e.value()),
+            }
+        }
+    }
+}
+
+#[component]
+pub fn Register(
+    onregister: EventHandler<RegisterRequest>,
+    onlogin: EventHandler<LoginRequest>,
+) -> Element {
+    let username = use_signal(String::new);
+    let password = use_signal(String::new);
+    rsx!(
+        RainbowPanel {
+            h1 { class: "text-3xl font-bold text-orange-400 mb-8", "Login or Create Account" }
+            form {
+                class: "space-y-6",
+                onsubmit: move |e| {
+                    e.prevent_default();
+                },
+
+                TextInput {
+                    placeholder: "Username",
+                    value: username,
+                    password: false,
                 }
-            }
-        }
-    }
-}
-
-#[component]
-pub fn ServerButton(
-    name: ReadSignal<String>,
-    is_selected: ReadSignal<bool>,
-    onclick: EventHandler<MouseEvent>,
-) -> Element {
-    rsx! {
-        div {
-            class: format!(
-                "flex w-16 h-16 items-center text-orange-400 border-2 border-orange-400 justify-center cursor-pointer {}",
-                if *is_selected.read() { "bg-black" } else { "bg-black" },
-            ),
-            onclick,
-            {name}
-        }
-    }
-}
-
-#[component]
-pub fn ChannelList(
-    channels: ReadSignal<Vec<Store<Channel>>>,
-    selected_channel: ReadSignal<Option<Uuid>>,
-    onselect: EventHandler<Uuid>,
-) -> Element {
-    rsx! {
-        for channel in channels.iter() {
-            ChannelButton {
-                name: channel.name(),
-                is_selected: Some(*channel.uuid().read()) == *selected_channel.read(),
-                onclick: {
-                    let uuid = *channel.uuid().read();
-                    move |_| onselect.call(uuid)
-                },
-            }
-        }
-    }
-}
-
-#[component]
-pub fn ChannelListContainer(
-    channels: ReadSignal<Option<Vec<Store<Channel>>>>,
-    selected_channel: ReadSignal<Option<Uuid>>,
-    onselect: EventHandler<Uuid>,
-) -> Element {
-    rsx! {
-        div { class: "flex flex-none flex-col h-screen w-40 bg-black border-4 border-x-orange-400 space-y-2 p-2",
-            if let Some(channels) = channels.read().clone() {
-                ChannelList { channels, selected_channel, onselect }
-            }
-        }
-    }
-}
-
-#[component]
-pub fn ChannelButton(
-    name: ReadSignal<String>,
-    is_selected: ReadSignal<bool>,
-    onclick: EventHandler<MouseEvent>,
-) -> Element {
-    rsx! {
-        div {
-            class: format!(
-                "flex w-36 h-8 font-roboto font-bold items-center justify-end align-right cursor-pointer border-4 border-y-red-500 border-x-black rounded-none py-4 text-orange-400 {}",
-                if *is_selected.read() { "bg-black" } else { "bg-black" },
-            ),
-            onclick,
-            {name}
-        }
-    }
-}
-
-#[component]
-pub fn MessageArea(onsubmit: EventHandler<String>, messages: ReadSignal<Vec<Message>>) -> Element {
-    rsx! {
-        div { class: "flex flex-col-reverse h-screen grow bg-linear-to-r from-red-400 to-green-500",
-            MessageBox { onsubmit }
-            Messages { messages }
-        }
-    }
-}
-
-#[component]
-pub fn MessageBox(onsubmit: EventHandler<String>) -> Element {
-    let mut contents = use_signal(String::new);
-    rsx! {
-        div { class: "flex flex-row bg-black p-2 space-x-2 border-t-4 border-orange-400",
-            textarea {
-                class: "flex-auto h-20 resize-none font-roboto-condensed font-bold text-white bg-black bordered border-yellow-400 text-yellow-400 giga-shadow outline-none p-2",
-
-                placeholder: "Napisz coś...",
-                value: "{contents}",
-                oninput: move |e| contents.set(e.value().clone()),
-                onkeydown: move |event| {
-                    if event.data.key() == Key::Enter {
-                        event.prevent_default();
-                        onsubmit.call(contents.take());
-                        // app.send_message(contents.take());
-                    }
-                },
-            }
-            div {
-                class: "bg-black bordered border-red-500 text-red-500 rounded-none font-lora font-extrabold uppercase w-20 flex items-center cursor-pointer justify-center transition duration-100 hover:animate-[blink_.1s_steps(1)_infinite]",
-                onclick: move |_| {
-                    onsubmit.call(contents.take());
-                },
-                div { class: "text-center",
-                    div { {"送信"} }
-                    div { {"Send"} }
+                TextInput {
+                    placeholder: "Password",
+                    value: password,
+                    password: true,
                 }
-            }
-        }
-    }
-}
 
-#[component]
-pub fn Messages(messages: ReadSignal<Vec<Message>>) -> Element {
-    rsx! {
-        div { class: "overflow-auto p-2 flex flex-col space-y-2",
-            for message in messages.read().iter() {
-                div { class: "flex flex-col text-orange-400 p-2",
-                    div { class: "bg-black border-4 flex flex-row border-orange-400 border-b-black w-fit p-2 pb-1 z-50 shadow-[0_3px_0_#000]",
-                        div { class: "w-fit font-roboto-condensed font-bold uppercase text-yellow-400 giga-shadow p-1 bordered",
-                            span { {message.author.clone()} }
-                        }
-                        div { class: "striped w-20 ml-2 p-2 hover:animate-[blink_.1s_steps(1)_infinite]" }
+                div { class: "flex space-x-2",
+                    button {
+                        class: "w-full bg-orange-400 text-white font-semibold
+                                   py-3 px-4 transition duration-200 cursor-pointer",
+                        // r#type: "submit",
+                        onclick: move |e| {
+                            e.prevent_default();
+                            onlogin
+                                .call(LoginRequest {
+                                    username: username.to_string(),
+                                    password: password.to_string(),
+                                })
+                        },
+                        "Login"
                     }
-                    div { class: "w-full font-bold border-orange-400 bg-black border-4 p-2 z-0",
-                        span { {message.contents.clone()} }
+                    button {
+                        class: "w-full bg-orange-400 text-white font-semibold
+                                   py-3 px-4 transition duration-200 cursor-pointer",
+                        // r#type: "submit",
+                        onclick: move |e| {
+                            info!("sdfsdfdsf");
+                            e.prevent_default();
+                            onregister
+                                .call(RegisterRequest {
+                                    username: username.to_string(),
+                                    password: password.to_string(),
+                                })
+                        },
+                        "Register"
                     }
                 }
             }
         }
-    }
+    )
 }
 
+// #[component]
+// pub fn LoginScreen() -> Element {
+//     rsx! {
+//         RainbowPanel {
+
+//         }
+//     }
+// }
+
 #[component]
-pub fn App() -> Element {
-    info!("Rendering App");
+pub fn AppWithSession(session: Signal<String>) -> Element {
+    // use_effect(move || {
+    //     set_client_header
+    // });
+
     let mut app = use_store(AppState::new);
-    let current_server = app.current_server();
+    let current_view = app.current_view();
+    let socket =
+        use_websocket(move || api::websocket(session.read().to_string(), WebSocketOptions::new()));
 
-    let socket = use_websocket(move || api::websocket(WebSocketOptions::new()));
+    let send = move |msg| {
+        spawn(async move {
+            if let Err(err) = socket.send(msg).await {
+                error!("{}", err);
+            }
+        });
+    };
 
     use_effect(move || {
         spawn(async move {
@@ -200,47 +162,150 @@ pub fn App() -> Element {
         }
     });
 
+    use_effect(move || {
+        if let Some(server) = app.current_server() {
+            if let Some(channel) = server.current_channel() {
+                if channel.messages().is_none() {
+                    spawn(async move {
+                        socket
+                            .send(ClientEvent::RequestMessages {
+                                server: *server.uuid().read(),
+                                channel: *channel.uuid().read(),
+                            })
+                            .await;
+                    });
+                }
+            }
+        }
+    });
+    rsx! {
+
+        div { class: "flex m-0 p-0 font-roboto",
+            ServerList {
+                view: app.current_view().read().clone(),
+                servers: app.servers(),
+                onselect: move |uuid| app.focus_server(uuid),
+                onaddserver: move |_| {
+                    app.current_view().set(View::CreateServer);
+                },
+            }
+
+            match *current_view.read() {
+                View::Loading => {
+                    rsx! {
+                        div { class: "min-h-screen w-full bg-linear-to-r from-red-400 to-green-500 flex flex-col items-center justify-center p-4" }
+                    }
+                }
+                View::CreateServer => {
+                    rsx! {
+                        CreateServer {
+                            onsubmit: move |server_name| send(ClientEvent::CreateServer {
+                                server_name,
+                            }),
+                            onjoin: move |code| {
+                                send(ClientEvent::JoinServer { invite_code: code });
+                            }
+                        }
+                    }
+                }
+                View::Server(mut server) => {
+                    let channel = server.current_channel();
+                    rsx! {
+                        ChannelListContainer {
+                            channels: server.channels(),
+                            selected_channel: channel.map(|s| { *s.uuid().read() }),
+                            onselect: move |uuid| {
+                                server.focus_channel(uuid);
+                            },
+                            onchanneladd: move |_| send(ClientEvent::CreateChannel {
+                                server_id: *server.uuid().read(),
+                            }),
+                        }
+                        if let Some(channel) = server.current_channel() {
+                            // div { class: "flex flex-col w-full h-screen",
+                            //     div {
+                            //         class: "h-1/6 w-full bg-black border-b-4 border-orange-400 flex-none",
+                            //     }
+                            div { class: "w-full bg-linear-to-r from-red-400 to-green-500",
+                                if let Some(messages) = *channel.messages().read() {
+                                    MessageArea {
+                                        channel_name: channel.name(),
+                                        server_name: server.name(),
+                                        messages,
+                                        onsubmit: move |msg| send(ClientEvent::SendMessage {
+                                            server: *server.uuid().read(),
+                                            channel: *channel.uuid().read(),
+                                            contents: msg,
+                                        }),
+                                        oninvite: move |_| {
+                                            send(ClientEvent::CreateInvite { server_id: *server.uuid().read() })
+                                        },
+                                        invite_code: server.invite_code()
+                                    }
+                                }
+                            }
+                            // }
+                        } else {
+                            div { class: "min-h-screen w-full bg-linear-to-r from-red-400 to-green-500 flex flex-col items-center justify-center p-4" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+pub fn App() -> Element {
+    info!("Rendering App");
+
+    let mut session =
+        use_synced_storage::<LocalStorage, String>("SESSION".to_string(), String::new);
+
     rsx! {
         document::Link { rel: "icon", href: FAVICON }
         document::Link { rel: "stylesheet", href: TAILWIND_CSS }
         document::Link { rel: "stylesheet", href: MAIN_CSS }
 
-        div { class: "flex m-0 p-0 font-roboto",
-            ServerList {
-                servers: app.servers(),
-                selected_server: app.current_server_uuid(),
-                onselect: move |uuid| app.focus_server(uuid),
-            }
-            if let Some(mut server) = current_server {
-                {
-                    let channel = server.current_channel();
-                    rsx! {
-                        ChannelListContainer {
-                            channels: server.channels(),
-                            selected_channel: channel.map(|s|{*s.uuid().read()}),
-                            onselect: move |uuid| {
-                                server.focus_channel(uuid);
-                            },
-                        }
-                        if let Some(channel) = server.current_channel() {
-                            MessageArea {
-                                messages: channel.messages(),
-                                onsubmit: move |msg| {
-                                    spawn(async move {
-                                        _ = socket
-                                            .send(ClientEvent::SendMessage {
-                                                server: *server.uuid().read(),
-                                                channel: *channel.uuid().read(),
-                                                contents: msg,
-                                            })
-                                            .await;
-                                    });
-                                },
+        match session.is_empty() {
+            true => rsx! {
+                Register {
+                    onregister: move |r| {
+                        info!("sdfsdfdsf 2");
+                        spawn(async move {
+                            info!("sdfsdfdsf 3");
+                            match api::register(r).await {
+                                Ok(res) => {
+                                    match res {
+                                        api::RegisterResponse::Ok => info!("Yay!"),
+                                        api::RegisterResponse::UsernameTaken => info!("Username taken"),
+                                    }
+                                }
+                                Err(err) => error!("{err}"),
+                            };
+                        });
+                    },
+                    onlogin: move |r| {
+                        spawn(async move {
+                            match api::login(r).await {
+                                Ok(res) => {
+                                    match res {
+                                        api::LoginResponse::Ok { session: s } => {
+                                            info!("got session {s}");
+                                            session.set(s);
+                                        }
+                                        api::LoginResponse::Nah => info!("bad logins"),
+                                    }
+                                }
+                                Err(err) => error!("Login error {err}"),
                             }
-                        }
-                    }
+                        });
+                    },
                 }
-            }
+            },
+            false => rsx! {
+                AppWithSession { session }
+            },
         }
     }
 }

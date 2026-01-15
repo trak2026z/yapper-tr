@@ -1,0 +1,9 @@
+CREATE TABLE invites (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    
+    server_id UUID NOT NULL REFERENCES servers(id) ON DELETE CASCADE,
+    
+    code VARCHAR(16) NOT NULL UNIQUE,
+    
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);

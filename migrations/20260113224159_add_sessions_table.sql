@@ -1,0 +1,10 @@
+CREATE TABLE sessions (
+    id UUID PRIMARY KEY DEFAULT uuidv7(),
+    
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    
+    session_token VARCHAR(255) NOT NULL UNIQUE,
+    
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+);

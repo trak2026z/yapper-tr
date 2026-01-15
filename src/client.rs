@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 
 pub async fn client_loop(app: Store<AppState>, mut socket: UseWebsocket<ClientEvent, ServerEvent>) {
     while let Ok(msg) = socket.recv().await {
-        info!("Got response");
+        info!("Server message: {:?}", &msg);
         match msg {
             ServerEvent::Uppercase(msg) => {
                 info!("Uppercase: {}", msg);
@@ -21,6 +21,7 @@ pub async fn client_loop(app: Store<AppState>, mut socket: UseWebsocket<ClientEv
                             name: server.name,
                             channels: Default::default(),
                             selected_channel_uuid: None,
+                            invite_code: None,
                         })
                     })
                     .collect();
@@ -44,15 +45,70 @@ pub async fn client_loop(app: Store<AppState>, mut socket: UseWebsocket<ClientEv
             ServerEvent::NewMessage {
                 server,
                 channel,
+                author_name,
                 contents,
             } => {
                 if let Some(server) = app.get_server(server) {
                     if let Some(channel) = server.get_channel(channel) {
-                        channel.messages().push(Message {
-                            author: "Rokugungi".to_string(),
-                            contents,
-                        })
+                        if let Some(messages) = &mut *channel.messages().write() {
+                            messages.push(models::Message {
+                                author: author_name,
+                                contents,
+                            });
+                        }
                     }
+                }
+            }
+            ServerEvent::ServerJoined(server) => {
+                let value = Store::new(Server {
+                    uuid: server.uuid,
+                    name: server.name,
+                    channels: None,
+                    selected_channel_uuid: None,
+                    invite_code: None,
+                });
+                app.servers().push(value);
+                app.current_view().set(View::Server(value));
+            }
+            ServerEvent::ChannelCreated {
+                server_id,
+                channel_name,
+                channel_id,
+            } => {
+                if let Some(server) = app.get_server(server_id) {
+                    let mut channels = server.channels();
+                    let mut channels = channels.write();
+                    if let Some(channels) = &mut *channels {
+                        channels.push(Store::new(Channel {
+                            uuid: channel_id,
+                            name: channel_name,
+                            messages: None,
+                        }));
+                    }
+                }
+            }
+            ServerEvent::UpdateChannelMessages {
+                server,
+                channel,
+                messages,
+            } => {
+                if let Some(server) = app.get_server(server) {
+                    if let Some(channel) = server.get_channel(channel) {
+                        channel.messages().set(Some(Store::new(
+                            messages
+                                .into_iter()
+                                .map(|m| models::Message {
+                                    author: m.author,
+                                    contents: m.contents,
+                                })
+                                .collect(),
+                        )));
+                    }
+                }
+            }
+            ServerEvent::InviteCreated { server, code } => {
+                if let Some(server) = app.get_server(server) {
+                    server.invite_code().set(Some(code));
                 }
             }
         }

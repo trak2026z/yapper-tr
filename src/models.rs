@@ -1,20 +1,14 @@
-use std::ops::Deref;
-use std::sync::{LazyLock, Mutex};
+use std::collections::HashMap;
 
 use dioxus::prelude::*;
 use dioxus::stores::{Store, store};
-use fake::faker::name::de_de::Name;
-use fake::{Dummy, Fake, Faker, faker::lorem::fr_fr::*};
 // use serde::Deserialize;
 // use serde::Serialize;
-use uuid::{ContextV7, Timestamp, Uuid};
+use uuid::Uuid;
 
-#[derive(Dummy, PartialEq, Clone, Debug)]
+#[derive(PartialEq, Clone, Debug)]
 pub struct Message {
-    #[dummy(faker = "Name()")]
     pub author: String,
-
-    #[dummy(faker = "Sentence(3..30)")]
     pub contents: String,
 }
 
@@ -22,7 +16,7 @@ pub struct Message {
 pub struct Channel {
     pub uuid: Uuid,
     pub name: String,
-    pub messages: Vec<Message>,
+    pub messages: Option<Store<Vec<Message>>>,
 }
 
 #[derive(Store, Debug)]
@@ -31,12 +25,28 @@ pub struct Server {
     pub name: String,
     pub channels: Option<Vec<Store<Channel>>>,
     pub selected_channel_uuid: Option<Uuid>,
+    pub invite_code: Option<String>,
+}
+
+#[derive(Store, Debug)]
+pub struct Person {
+    pub uuid: Uuid,
+    pub name: String,
+}
+
+#[derive(Default, Debug, Clone)]
+pub enum View {
+    #[default]
+    Loading,
+    CreateServer,
+    Server(Store<Server>),
 }
 
 #[derive(Store, Debug, Default)]
 pub struct AppState {
     pub servers: Vec<Store<Server>>,
-    pub current_server_uuid: Option<Uuid>,
+    pub people: HashMap<Uuid, Person>,
+    pub current_view: View,
 }
 
 impl AppState {
@@ -80,11 +90,9 @@ impl<Lens> Store<Server, Lens> {
 #[store(pub)]
 impl<Lens> Store<AppState, Lens> {
     fn current_server(&self) -> Option<Store<Server>> {
-        for server in self.servers().read().iter() {
-            if Some(*server.uuid().read()) == *self.current_server_uuid().read() {
-                return Some(Store::clone(server));
-            }
-        }
+        if let View::Server(server) = *self.current_view().read() {
+            return Some(server);
+        };
         return None;
     }
 
@@ -98,6 +106,8 @@ impl<Lens> Store<AppState, Lens> {
     }
 
     fn focus_server(&mut self, uuid: Uuid) {
-        self.current_server_uuid().set(Some(uuid));
+        if let Some(server) = self.get_server(uuid) {
+            self.current_view().set(View::Server(server));
+        }
     }
 }

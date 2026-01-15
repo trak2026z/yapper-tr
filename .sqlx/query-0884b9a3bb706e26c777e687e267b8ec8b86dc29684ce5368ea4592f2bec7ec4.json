@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sessions (user_id, session_token, expires_at) VALUES ($1, $2, NOW() + interval '10 days')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0884b9a3bb706e26c777e687e267b8ec8b86dc29684ce5368ea4592f2bec7ec4"
+}

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT users.id FROM users LEFT JOIN server_members ON users.id = server_members.user_id LEFT JOIN servers ON servers.id = server_members.server_id WHERE servers.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0d560da9b21dc4ffef1ab3135b2a16470b9995a43994e8211d50b7bf876af330"
+}
