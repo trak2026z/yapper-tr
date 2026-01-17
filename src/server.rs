@@ -1,18 +1,18 @@
-use std::{
-    collections::HashMap,
-    sync::{Arc, LazyLock},
-};
+use std::collections::HashMap;
 
-use dioxus::{core::spawn, fullstack::TypedWebsocket, prelude::info};
+use dioxus::{
+    fullstack::{Lazy, TypedWebsocket},
+    prelude::info,
+};
 use rand::{Rng, distr::Alphanumeric};
 use sqlx::PgPool;
 use tokio::sync::{
     RwLock,
-    mpsc::{Receiver, Sender, channel},
+    mpsc::{Sender, channel},
 };
 use uuid::Uuid;
 
-use crate::api::{self, Channel, ClientEvent, Message, Server, ServerEvent};
+use crate::api::{self, Channel, ClientEvent, Server, ServerEvent};
 
 #[derive(Clone)]
 pub struct SessionUser {
@@ -31,10 +31,11 @@ pub struct ServerState {
 }
 
 impl ServerState {
-    pub fn new() -> Self {
+    pub async fn new() -> Self {
         dbg!("ServerState::new");
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL missing from env vars");
-        let db = PgPool::connect_lazy(&url).unwrap();
+        let db = PgPool::connect(&url).await.unwrap();
+        sqlx::migrate!("./migrations").run(&db).await.unwrap();
 
         Self {
             db,
@@ -43,7 +44,8 @@ impl ServerState {
     }
 }
 
-pub static SERVER_STATE: LazyLock<ServerState> = LazyLock::new(|| ServerState::new());
+pub static SERVER_STATE: Lazy<ServerState> =
+    Lazy::new(|| async move { dioxus::Ok(ServerState::new().await) });
 
 pub async fn websocket_loop(
     mut socket: TypedWebsocket<ClientEvent, ServerEvent>,
@@ -115,8 +117,12 @@ async fn handle_packet(
         ClientEvent::SendMessage {
             server,
             channel,
-            contents,
+            mut contents,
         } => {
+            if contents.is_empty() {
+                return;
+            }
+            contents.shrink_to(300);
             sqlx::query!(
                 "INSERT INTO messages(channel_id, author_id, content) VALUES ($1, $2, $3)",
                 channel,
@@ -127,11 +133,6 @@ async fn handle_packet(
             .await
             .unwrap();
 
-            let members = sqlx::query!(
-                "SELECT users.id FROM users LEFT JOIN server_members ON users.id = server_members.user_id LEFT JOIN servers ON servers.id = server_members.server_id WHERE servers.id = $1",
-                server
-            ).fetch_all(&SERVER_STATE.db).await.unwrap();
-
             let msg = ServerEvent::NewMessage {
                 server,
                 channel,
@@ -139,9 +140,12 @@ async fn handle_packet(
                 author_name: session.username.clone(),
             };
 
-            let state = &*SERVER_STATE;
-            let read_lock = state.sessions.read().await;
-            dbg!(&*read_lock);
+            let members = sqlx::query!(
+                "SELECT users.id FROM users LEFT JOIN server_members ON users.id = server_members.user_id LEFT JOIN servers ON servers.id = server_members.server_id WHERE servers.id = $1",
+                server
+            ).fetch_all(&SERVER_STATE.db).await.unwrap();
+
+            let read_lock = SERVER_STATE.sessions.read().await;
             for member in members {
                 if let Some(m) = read_lock.get(&member.id) {
                     _ = m.tx.send(msg.clone()).await;
@@ -190,19 +194,29 @@ async fn handle_packet(
         ClientEvent::CreateChannel { server_id } => {
             let channel_name = "New channel";
             let id = create_channel(server_id, channel_name, &SERVER_STATE.db).await;
-            _ = tx
-                .send(ServerEvent::ChannelCreated {
-                    server_id,
-                    channel_name: channel_name.to_string(),
-                    channel_id: id,
-                })
-                .await;
+            let msg = ServerEvent::ChannelCreated {
+                server_id,
+                channel_name: channel_name.to_string(),
+                channel_id: id,
+            };
+
+            let members = sqlx::query!(
+                "SELECT users.id FROM users LEFT JOIN server_members ON users.id = server_members.user_id LEFT JOIN servers ON servers.id = server_members.server_id WHERE servers.id = $1",
+                server_id
+            ).fetch_all(&SERVER_STATE.db).await.unwrap();
+
+            let read_lock = SERVER_STATE.sessions.read().await;
+            for member in members {
+                if let Some(m) = read_lock.get(&member.id) {
+                    _ = m.tx.send(msg.clone()).await;
+                }
+            }
         }
         ClientEvent::RequestMessages { channel, server } => {
             let rows = sqlx::query!(
                 "SELECT username, content
                      FROM channels LEFT JOIN messages ON messages.channel_id = channels.id
-                     LEFT JOIN users ON users.id = messages.author_id WHERE channels.id = $1 AND channels.server_id = $2",
+                     LEFT JOIN users ON users.id = messages.author_id WHERE channels.id = $1 AND channels.server_id = $2 ORDER BY messages.id LIMIT 100",
                 channel, server
             )
             .fetch_all(&SERVER_STATE.db)

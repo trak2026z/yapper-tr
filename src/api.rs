@@ -1,8 +1,9 @@
 use std::fmt::Display;
 
 use dioxus::{
+    CapturedError,
     fullstack::{
-        WebSocketOptions, Websocket,
+        AsStatusCode, WebSocketOptions, Websocket,
         serde::{Deserialize, Serialize},
     },
     prelude::*,
@@ -59,6 +60,7 @@ pub struct Message {
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub enum ServerEvent {
+    SessionExpired,
     Uppercase(String),
     UpdateServerList(Vec<Server>),
     NewMessage {
@@ -88,15 +90,6 @@ pub enum ServerEvent {
     },
 }
 
-#[derive(Debug)]
-pub struct AwesomeError;
-
-impl Display for AwesomeError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "bad session whatever")
-    }
-}
-
 #[get("/api/ws?session")]
 pub async fn websocket(
     session: String,
@@ -122,7 +115,9 @@ pub async fn websocket(
             server::websocket_loop(socket, session).await;
         }))
     } else {
-        todo!()
+        Ok(options.on_upgrade(async move |mut socket| {
+            _ = socket.send(ServerEvent::SessionExpired).await;
+        }))
     }
 }
 
@@ -144,15 +139,18 @@ pub async fn register(req: RegisterRequest) -> Result<RegisterResponse> {
     use crate::server::SERVER_STATE;
     let server_state = &*SERVER_STATE;
     let hash = bcrypt::hash(req.password, 10)?;
-    sqlx::query!(
+    match sqlx::query!(
         "INSERT INTO users (username, display_name, passwd) VALUES ($1, $2, $3)",
         req.username,
         req.username,
         hash
     )
     .execute(&server_state.db)
-    .await?;
-    Ok(RegisterResponse::Ok)
+    .await
+    {
+        Ok(_) => Ok(RegisterResponse::Ok),
+        Err(_) => Ok(RegisterResponse::UsernameTaken),
+    }
 }
 
 #[derive(Deserialize, Serialize)]
@@ -176,8 +174,13 @@ pub async fn login(req: LoginRequest) -> Result<LoginResponse> {
         "SELECT id, passwd FROM users WHERE username = $1",
         req.username
     )
-    .fetch_one(&server_state.db)
+    .fetch_optional(&server_state.db)
     .await?;
+
+    let Some(row) = row else {
+        return Ok(LoginResponse::Nah);
+    };
+
     let passwd_ok = bcrypt::verify(req.password, &row.passwd)?;
     if passwd_ok {
         use rand::{Rng, distr::Alphanumeric};
@@ -203,12 +206,10 @@ pub async fn login(req: LoginRequest) -> Result<LoginResponse> {
 }
 
 #[post("/logout")]
-// #[server]
 pub async fn logout(session: String) -> Result<()> {
     use crate::server::SERVER_STATE;
-    let server_state = &*SERVER_STATE;
     sqlx::query!("DELETE FROM sessions WHERE session_token = $1", session)
-        .execute(&server_state.db)
+        .execute(&SERVER_STATE.db)
         .await?;
     Ok(())
 }

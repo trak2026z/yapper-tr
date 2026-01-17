@@ -15,7 +15,7 @@ use crate::{api, models::*};
 use dioxus::fullstack::{WebSocketOptions, use_websocket};
 use dioxus::prelude::*;
 use dioxus_sdk::storage::LocalStorage;
-use dioxus_sdk::storage::use_synced_storage;
+use dioxus_sdk::storage::use_storage;
 
 const FAVICON: Asset = asset!("/assets/favicon.ico");
 const MAIN_CSS: Asset = asset!("/assets/styling/main.css");
@@ -41,6 +41,7 @@ pub fn TextInput(placeholder: String, value: Signal<String>, password: bool) -> 
                 placeholder,
                 required: true,
                 oninput: move |e| value.set(e.value()),
+                value
             }
         }
     }
@@ -50,6 +51,7 @@ pub fn TextInput(placeholder: String, value: Signal<String>, password: bool) -> 
 pub fn Register(
     onregister: EventHandler<RegisterRequest>,
     onlogin: EventHandler<LoginRequest>,
+    status_text: ReadSignal<Option<String>>,
 ) -> Element {
     let username = use_signal(String::new);
     let password = use_signal(String::new);
@@ -73,11 +75,17 @@ pub fn Register(
                     password: true,
                 }
 
+                match status_text() {
+                    Some(t) => rsx!{
+                        span { class: "block text-sm font-medium text-gray-300 mb-2 justify-center items-center text-center", {t} }
+                    },
+                    None => rsx!{},
+                }
+
                 div { class: "flex space-x-2",
                     button {
                         class: "w-full bg-orange-400 text-white font-semibold
                                    py-3 px-4 transition duration-200 cursor-pointer",
-                        // r#type: "submit",
                         onclick: move |e| {
                             e.prevent_default();
                             onlogin
@@ -91,9 +99,7 @@ pub fn Register(
                     button {
                         class: "w-full bg-orange-400 text-white font-semibold
                                    py-3 px-4 transition duration-200 cursor-pointer",
-                        // r#type: "submit",
                         onclick: move |e| {
-                            info!("sdfsdfdsf");
                             e.prevent_default();
                             onregister
                                 .call(RegisterRequest {
@@ -109,25 +115,11 @@ pub fn Register(
     )
 }
 
-// #[component]
-// pub fn LoginScreen() -> Element {
-//     rsx! {
-//         RainbowPanel {
-
-//         }
-//     }
-// }
-
 #[component]
-pub fn AppWithSession(session: Signal<String>) -> Element {
-    // use_effect(move || {
-    //     set_client_header
-    // });
+pub fn AppWithSession(app: Store<AppState>, session: Signal<String>) -> Element {
+    let socket = use_websocket(move || api::websocket(session(), WebSocketOptions::new()));
 
-    let mut app = use_store(AppState::new);
     let current_view = app.current_view();
-    let socket =
-        use_websocket(move || api::websocket(session.read().to_string(), WebSocketOptions::new()));
 
     let send = move |msg| {
         spawn(async move {
@@ -137,26 +129,15 @@ pub fn AppWithSession(session: Signal<String>) -> Element {
         });
     };
 
-    use_effect(move || {
-        spawn(async move {
-            info!("Requesting servers");
-            _ = socket.send(ClientEvent::RequestMyServers).await;
-        });
-    });
-
-    use_effect(move || {
-        spawn(client_loop(app, socket));
+    use_future(move || async move {
+        _ = socket.send(ClientEvent::RequestMyServers).await;
     });
 
     use_effect(move || {
         if let Some(current_server) = app.current_server() {
             if current_server.channels().is_none() {
-                spawn(async move {
-                    _ = socket
-                        .send(ClientEvent::RequestChannels {
-                            server: *current_server.uuid().read(),
-                        })
-                        .await;
+                send(ClientEvent::RequestChannels {
+                    server: current_server.uuid()(),
                 });
             }
         }
@@ -166,20 +147,20 @@ pub fn AppWithSession(session: Signal<String>) -> Element {
         if let Some(server) = app.current_server() {
             if let Some(channel) = server.current_channel() {
                 if channel.messages().is_none() {
-                    spawn(async move {
-                        socket
-                            .send(ClientEvent::RequestMessages {
-                                server: *server.uuid().read(),
-                                channel: *channel.uuid().read(),
-                            })
-                            .await;
+                    send(ClientEvent::RequestMessages {
+                        server: server.uuid()(),
+                        channel: channel.uuid()(),
                     });
                 }
             }
         }
     });
-    rsx! {
 
+    use_effect(move || {
+        spawn(client_loop(app, socket, session));
+    });
+
+    rsx! {
         div { class: "flex m-0 p-0 font-roboto",
             ServerList {
                 view: app.current_view().read().clone(),
@@ -188,6 +169,7 @@ pub fn AppWithSession(session: Signal<String>) -> Element {
                 onaddserver: move |_| {
                     app.current_view().set(View::CreateServer);
                 },
+                onlogout: move |_| async move {_ = api::logout(session()).await;session.clear(); }
             }
 
             match *current_view.read() {
@@ -203,8 +185,10 @@ pub fn AppWithSession(session: Signal<String>) -> Element {
                                 server_name,
                             }),
                             onjoin: move |code| {
-                                send(ClientEvent::JoinServer { invite_code: code });
-                            }
+                                send(ClientEvent::JoinServer {
+                                    invite_code: code,
+                                });
+                            },
                         }
                     }
                 }
@@ -222,10 +206,6 @@ pub fn AppWithSession(session: Signal<String>) -> Element {
                             }),
                         }
                         if let Some(channel) = server.current_channel() {
-                            // div { class: "flex flex-col w-full h-screen",
-                            //     div {
-                            //         class: "h-1/6 w-full bg-black border-b-4 border-orange-400 flex-none",
-                            //     }
                             div { class: "w-full bg-linear-to-r from-red-400 to-green-500",
                                 if let Some(messages) = *channel.messages().read() {
                                     MessageArea {
@@ -238,13 +218,14 @@ pub fn AppWithSession(session: Signal<String>) -> Element {
                                             contents: msg,
                                         }),
                                         oninvite: move |_| {
-                                            send(ClientEvent::CreateInvite { server_id: *server.uuid().read() })
+                                            send(ClientEvent::CreateInvite {
+                                                server_id: *server.uuid().read(),
+                                            })
                                         },
-                                        invite_code: server.invite_code()
+                                        invite_code: server.invite_code(),
                                     }
                                 }
                             }
-                            // }
                         } else {
                             div { class: "min-h-screen w-full bg-linear-to-r from-red-400 to-green-500 flex flex-col items-center justify-center p-4" }
                         }
@@ -259,8 +240,10 @@ pub fn AppWithSession(session: Signal<String>) -> Element {
 pub fn App() -> Element {
     info!("Rendering App");
 
-    let mut session =
-        use_synced_storage::<LocalStorage, String>("SESSION".to_string(), String::new);
+    let app = use_store(AppState::new);
+
+    let mut session = use_storage::<LocalStorage, String>("SESSION".to_string(), String::new);
+    let mut status_text: Signal<Option<String>> = use_signal(|| None);
 
     rsx! {
         document::Link { rel: "icon", href: FAVICON }
@@ -270,41 +253,46 @@ pub fn App() -> Element {
         match session.is_empty() {
             true => rsx! {
                 Register {
-                    onregister: move |r| {
-                        info!("sdfsdfdsf 2");
-                        spawn(async move {
-                            info!("sdfsdfdsf 3");
-                            match api::register(r).await {
-                                Ok(res) => {
-                                    match res {
-                                        api::RegisterResponse::Ok => info!("Yay!"),
-                                        api::RegisterResponse::UsernameTaken => info!("Username taken"),
-                                    }
+                    onregister: move |r| async move {
+                        match api::register(r).await {
+                            Ok(res) => {
+                                match res {
+                                    api::RegisterResponse::Ok => {
+                                        status_text.set(Some("Konto utworzone".to_string()));
+                                    },
+                                    api::RegisterResponse::UsernameTaken => {
+                                        status_text.set(Some("Ta nazwa już jest zajęta".to_string()));
+                                    },
                                 }
-                                Err(err) => error!("{err}"),
-                            };
-                        });
-                    },
-                    onlogin: move |r| {
-                        spawn(async move {
-                            match api::login(r).await {
-                                Ok(res) => {
-                                    match res {
-                                        api::LoginResponse::Ok { session: s } => {
-                                            info!("got session {s}");
-                                            session.set(s);
-                                        }
-                                        api::LoginResponse::Nah => info!("bad logins"),
-                                    }
-                                }
-                                Err(err) => error!("Login error {err}"),
                             }
-                        });
+                            Err(err) => {
+                                status_text.set(Some(err.to_string()));
+                            },
+                        };
                     },
+                    onlogin: move |r| async move {
+                        match api::login(r).await {
+                            Ok(res) => {
+                                match res {
+                                    api::LoginResponse::Ok { session: s } => {
+                                        info!("got session {s}");
+                                        session.set(s);
+                                    }
+                                    api::LoginResponse::Nah => {
+                                        status_text.set(Some("Zły login lub hasło".to_string()));
+                                    },
+                                }
+                            }
+                            Err(err) => {
+                                status_text.set(Some(err.to_string()));
+                            },
+                        }
+                    },
+                    status_text
                 }
             },
             false => rsx! {
-                AppWithSession { session }
+                AppWithSession { app, session }
             },
         }
     }

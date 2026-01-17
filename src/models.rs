@@ -47,12 +47,28 @@ pub struct AppState {
     pub servers: Vec<Store<Server>>,
     pub people: HashMap<Uuid, Person>,
     pub current_view: View,
+    // pub session: String,
 }
 
 impl AppState {
     pub fn new() -> Self {
         info!("AppState::new()");
-        Self::default()
+
+        // #[cfg(feature = "server")]
+        let session = String::new();
+
+        // #[cfg(not(feature = "server"))]
+        // let session = {
+        //     use gloo_storage::{LocalStorage, Storage};
+        //     LocalStorage::get::<String>("SESSION").unwrap_or_default()
+        // };
+
+        AppState {
+            servers: core::default::Default::default(),
+            people: core::default::Default::default(),
+            current_view: core::default::Default::default(),
+            // session,
+        }
     }
 }
 
@@ -61,7 +77,7 @@ impl<Lens> Store<Server, Lens> {
     fn current_channel(&self) -> Option<Store<Channel>> {
         if let Some(channels) = &*self.channels().read() {
             for channel in channels {
-                if Some(*channel.uuid().read()) == *self.selected_channel_uuid().read() {
+                if Some(channel.uuid()()) == self.selected_channel_uuid()() {
                     return Some(channel.clone());
                 }
             }
@@ -73,7 +89,7 @@ impl<Lens> Store<Server, Lens> {
     fn get_channel(&self, id: Uuid) -> Option<Store<Channel>> {
         if let Some(channels) = &*self.channels().read() {
             for channel in channels {
-                if *channel.uuid().read() == id {
+                if channel.uuid()() == id {
                     return Some(channel.clone());
                 }
             }

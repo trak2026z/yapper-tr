@@ -13,7 +13,7 @@ pub fn Messages(messages: ReadSignal<Vec<Message>>) -> Element {
                         }
                         div { class: "striped w-20 ml-2 p-2 hover:animate-[blink_.1s_steps(1)_infinite]" }
                     }
-                    div { class: "w-full font-bold border-orange-400 bg-black border-4 p-2 z-0",
+                    div { class: "w-full font-bold border-orange-400 bg-black border-4 p-2 z-0 overflow-hidden",
                         span { {message.contents.clone()} }
                     }
                 }
@@ -35,7 +35,12 @@ pub fn MessageArea(
         div { class: "h-screen flex flex-col-reverse grow bg-linear-to-r from-red-400 to-green-500",
             MessageBox { onsubmit }
             Messages { messages }
-            Header { server_name, channel_name, invite_code , oninvite }
+            Header {
+                server_name,
+                channel_name,
+                invite_code,
+                oninvite,
+            }
         }
     }
 }
@@ -62,10 +67,12 @@ pub fn Header(
                         }
                     }
 
-                },
+                }
                 None => {
                     rsx! {
-                        button { class: "p-1 flex-none border-2 border-orange-400 text-orange-400 cursor-pointer", onclick: move |_| oninvite.call(()),
+                        button {
+                            class: "p-1 flex-none border-2 border-orange-400 text-orange-400 cursor-pointer",
+                            onclick: move |_| oninvite.call(()),
                             {"Zaproś"}
                         }
                     }

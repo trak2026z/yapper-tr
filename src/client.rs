@@ -4,8 +4,22 @@ use crate::models::{self, AppStateStoreImplExt};
 use dioxus::fullstack::UseWebsocket;
 use dioxus::prelude::*;
 
-pub async fn client_loop(app: Store<AppState>, mut socket: UseWebsocket<ClientEvent, ServerEvent>) {
-    while let Ok(msg) = socket.recv().await {
+pub async fn client_loop(
+    app: Store<AppState>,
+    mut socket: UseWebsocket<ClientEvent, ServerEvent>,
+    mut session: Signal<String>,
+) {
+    loop {
+        let msg = match socket.recv().await {
+            Ok(msg) => msg,
+            Err(err) => {
+                error!("Websocket recv error: {err}");
+                info!("Reconnecting...");
+                socket.connect().await;
+                continue;
+            }
+        };
+
         info!("Server message: {:?}", &msg);
         match msg {
             ServerEvent::Uppercase(msg) => {
@@ -110,6 +124,9 @@ pub async fn client_loop(app: Store<AppState>, mut socket: UseWebsocket<ClientEv
                 if let Some(server) = app.get_server(server) {
                     server.invite_code().set(Some(code));
                 }
+            }
+            ServerEvent::SessionExpired => {
+                session.clear();
             }
         }
     }

@@ -7,11 +7,18 @@ pub mod models;
 pub mod server;
 
 use crate::components::App;
+#[cfg(feature = "server")]
+use dioxus::core::LaunchConfig;
+use dioxus::fullstack::set_server_url;
 use dioxus::logger::tracing::Level;
+use dioxus::prelude::*;
 
 fn main() {
     #[cfg(feature = "server")]
     dotenvy::dotenv().expect("Failed to load .env");
+
+    // #[cfg(not(feature = "server"))]
+    set_server_url("https://yapper.gridbang.eu");
 
     dioxus::logger::init(Level::INFO).expect("logger failed to init");
 
@@ -28,4 +35,11 @@ fn main() {
 
     // #[cfg(not(feature = "server"))]
     dioxus::launch(App);
+
+    // #[cfg(feature = "server")]
+    // LaunchBuilder::server()
+    //     .with_cfg(
+    //         server!
+    //     )
+    //     .launch(App);
 }

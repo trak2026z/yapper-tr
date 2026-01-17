@@ -217,9 +217,6 @@
   .flex {
     display: flex;
   }
-  .h-1\/6 {
-    height: calc(1/6 * 100%);
-  }
   .h-8 {
     height: calc(var(--spacing) * 8);
   }

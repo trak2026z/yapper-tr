@@ -9,6 +9,7 @@ pub fn ServerList(
     view: ReadSignal<View>,
     onselect: EventHandler<Uuid>,
     onaddserver: EventHandler<()>,
+    onlogout: EventHandler<()>,
 ) -> Element {
     rsx! {
         div { class: "flex-row flex-none h-screen w-20 bg-black space-y-2 p-2 overflow-scroll",
@@ -26,6 +27,11 @@ pub fn ServerList(
                 name: "+",
                 is_selected: matches!(*view.read(), View::CreateServer),
                 onclick: move |_| onaddserver.call(()),
+            }
+            ServerButton {
+                name: "Logout",
+                is_selected: false,
+                onclick: move |_| onlogout.call(()),
             }
         }
     }
@@ -60,8 +66,7 @@ pub fn CreateServer(onsubmit: EventHandler<String>, onjoin: EventHandler<String>
     rsx!(
         RainbowPanel {
             h1 { class: "text-3xl font-bold text-orange-400 mb-8", "Stwórz lub dołącz do serwera" }
-            div {
-                class: "flex space-x-4",
+            div { class: "flex space-x-4",
                 form {
                     class: "space-y-6",
                     onsubmit: move |e| {
